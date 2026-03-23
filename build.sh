@@ -88,15 +88,26 @@ REMOTE_COMMAND="${REMOTE_COMMAND}"
 logInfoMessage "===== Starting Remote Execution ====="
 logInfoMessage "Target Server IP: $TARGET_IP"
 
+if [ -z "$TARGET_IP" ]; then
+    add_event "FETCHING TARGET DETAILS" "Failed" "Target server IP is missing" "Target Server IP: $TARGET_IP"
+  exit 1
+else
+    add_event "FETCHING TARGET DETAILS" "Successful" "Target server IP fetched successfully" "Target Server IP: $TARGET_IP"
+fi
+
 
 if [ -z "$TARGET_USERNAME" ] || [ -z "$TARGET_IP" ] || [ -z "$TARGET_PASSWORD" ]; then
   logErrorMessage "Target Server credentials are missing"
   exit 1
 fi
 
-if [ -z "$REMOTE_COMMAND" ]; then
-  logErrorMessage "REMOTE_COMMAND is not provided"
-  exit 1
+if [ -n "$REMOTE_COMMAND" ]; then
+    logInfoMessage "Remote command to execute: $REMOTE_COMMAND"
+    add_event "ARTIFACT BUILD" "Successful" "Remote command provided for execution" "Command: $REMOTE_COMMAND"
+    else
+    logErrorMessage "REMOTE_COMMAND is not provided"
+    add_event "ARTIFACT Build" "Failed" "Remote command is missing for execution" "REMOTE_COMMAND variable is empty"
+    exit 1
 fi
 
 logInfoMessage "Executing remote command..."
@@ -108,6 +119,7 @@ COUNT=1
 
 while [ $COUNT -le $MAX_RETRY ]; do
   logInfoMessage "Attempt $COUNT to execute command..."
+  add_event "REMOTE ATTEMPT" "Successful" "Attempting to execute remote command" "Attempt: $COUNT"
 
   sshpass -p "$TARGET_PASSWORD" ssh \
   -o StrictHostKeyChecking=no \
@@ -118,15 +130,19 @@ while [ $COUNT -le $MAX_RETRY ]; do
   "powershell -NoProfile -ExecutionPolicy Bypass -Command \"$ESCAPED_COMMAND\"" && break
 
   logErrorMessage "Attempt $COUNT failed"
+  add_event "REMOTE ATTEMPT" "Failed" "Attempt to execute remote command failed" "Attempt: $COUNT"
+
   COUNT=$((COUNT+1))
   sleep 5
 done
 
 if [ $COUNT -gt $MAX_RETRY ]; then
   logErrorMessage "All retries failed"
+  add_event "ARTIFACT STATUS" "Failed" "All attempts to execute remote command failed" "Code deployment to target server failed after $MAX_RETRY attempts"
   TASK_STATUS=1
 else
   logInfoMessage "Command executed successfully"
+  add_event "ARTIFACT STATUS" "Successful" "Remote command executed successfully" "Code deployed successfully to target server"
   TASK_STATUS=0
 fi
 
